@@ -7,6 +7,7 @@ const CLOUD = process.env.CONVEX_CLOUD_URL;
 if (!CLOUD) throw new Error("CONVEX_CLOUD_URL is not set");
 export const ISSUER = `${CLOUD}/components/auth`;
 
+// #region policy
 export const policy = definePolicy({
   scopes: {
     workspace: {
@@ -45,6 +46,7 @@ export const access = defineAccess(components.access, {
   ...policy,
   adapter: convexAuth(),
 });
+// #endregion
 
 export const workspace = (id: Id<"workspaces">) =>
   access.scope("workspace", id);

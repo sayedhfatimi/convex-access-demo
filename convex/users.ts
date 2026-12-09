@@ -11,6 +11,7 @@ import { BUSY, DAILY_LIMIT, refuse } from "./errors";
 import { rateLimiter } from "./limits";
 import { randomName } from "./names";
 
+// #region new-person
 export const create = internalMutation({
   args: {
     method: v.object({
@@ -34,6 +35,7 @@ export const create = internalMutation({
     });
   },
 });
+// #endregion
 
 export const me = query({
   args: {},

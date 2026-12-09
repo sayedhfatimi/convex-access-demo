@@ -2,6 +2,7 @@ import { setupUsernamePassword } from "@convex-dev/auth/methods/username-passwor
 import { setupConvexAuth } from "@convex-dev/auth/server";
 import { components, internal } from "./_generated/api";
 
+// #region signup
 const auth = setupConvexAuth({
   component: components.auth,
   sessionMaxLifetimeSeconds: 86_400,
@@ -15,3 +16,4 @@ export const { signUpWithUsernamePassword } = setupUsernamePassword(auth, {
   component: components.authPassword,
   usernameComponent: components.authUsername,
 }).attachUserCallbacks({ createUser: internal.users.create });
+// #endregion
