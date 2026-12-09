@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { components, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { access, workspace } from "./access";
+import { rateLimiter } from "./limits";
 
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
 export const MAX_ROUNDS = 50;
@@ -73,60 +74,88 @@ async function erasePerson(
     .take(BATCH);
   for (const j of joined) await ctx.db.delete("joined", j._id);
   if (joined.length === BATCH) return;
+  await rateLimiter.reset(ctx, "writes", { key: person._id });
   await ctx.db.delete("users", person._id);
 }
 
 /**
  * Erase people older than 24 hours, one step per mutation, rescheduling
  * itself until nothing is left or `MAX_ROUNDS` is reached. A person whose
- * step throws is skipped (`after` moves past them) so they cannot block
- * younger people; the next hourly run, which starts without `after`, retries.
- * The audit purge takes one step at the start and the rest once no person
- * is left to try.
+ * step throws is skipped (`after` and `afterId` move past them, and only
+ * them, even among people created at the same instant) so they cannot block
+ * the others; the next run, which starts without `after`, retries. The audit
+ * trail has its own chain, `purge`.
  */
 export const run = internalMutation({
-  args: { round: v.optional(v.number()), after: v.optional(v.number()) },
+  args: {
+    round: v.optional(v.number()),
+    after: v.optional(v.number()),
+    afterId: v.optional(v.id("users")),
+  },
   returns: v.null(),
-  handler: async (ctx, { round = 0, after }) => {
+  handler: async (ctx, { round = 0, after, afterId }) => {
     if (round >= MAX_ROUNDS) return null;
     const cutoff = Date.now() - RETENTION_MS;
-    const floor = after ?? Number.NEGATIVE_INFINITY;
-    const due = await ctx.db
+    const skipped = afterId ? await ctx.db.get("users", afterId) : null;
+    // `by_createdAt` ends in `_creationTime`, so people created at the same
+    // instant come in a fixed order and `skipped` marks where to resume.
+    let due: Doc<"users"> | null = null;
+    for await (const u of ctx.db
       .query("users")
       .withIndex("by_createdAt", (q) =>
-        q.gt("createdAt", floor).lt("createdAt", cutoff),
-      )
-      .first();
-    let again = false;
-    let next = after;
-    if (round === 0) {
-      const { more } = await purge(ctx);
-      again = more;
-    }
-    if (due) {
-      try {
-        await erasePerson(ctx, due);
-      } catch (e) {
-        const code =
-          e instanceof ConvexError && typeof e.data?.code === "string"
-            ? e.data.code
-            : "ERROR";
-        console.warn(`retention: skipped person ${due._id}: ${code}`);
-        next = due.createdAt;
+        q
+          .gte("createdAt", after ?? Number.NEGATIVE_INFINITY)
+          .lt("createdAt", cutoff),
+      )) {
+      if (
+        skipped &&
+        u.createdAt === skipped.createdAt &&
+        u._creationTime <= skipped._creationTime
+      ) {
+        continue;
       }
-      again = true;
-    } else if (round > 0) {
-      ({ more: again } = await purge(ctx));
+      due = u;
+      break;
     }
-    if (again) {
-      await ctx.scheduler.runAfter(0, internal.retention.run, {
+    if (!due) return null;
+    let next: { after: number; afterId: Id<"users"> } | undefined =
+      after === undefined || !afterId ? undefined : { after, afterId };
+    try {
+      await erasePerson(ctx, due);
+    } catch (e) {
+      const code =
+        e instanceof ConvexError && typeof e.data?.code === "string"
+          ? e.data.code
+          : "ERROR";
+      console.warn(`retention: skipped person ${due._id}: ${code}`);
+      next = { after: due.createdAt, afterId: due._id };
+    }
+    await ctx.scheduler.runAfter(0, internal.retention.run, {
+      round: round + 1,
+      ...next,
+    });
+    return null;
+  },
+});
+
+/**
+ * Purge the audit trail past 24 hours, one step per mutation, rescheduling
+ * while there is more, up to `MAX_ROUNDS`. Separate from `run` so a big
+ * trail cannot starve person erasure, nor the other way round.
+ */
+export const purge = internalMutation({
+  args: { round: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { round = 0 }) => {
+    if (round >= MAX_ROUNDS) return null;
+    const { more } = await retention().purgeAudit(ctx, {
+      olderThanMs: RETENTION_MS,
+    });
+    if (more) {
+      await ctx.scheduler.runAfter(0, internal.retention.purge, {
         round: round + 1,
-        ...(next === undefined ? {} : { after: next }),
       });
     }
     return null;
   },
 });
-
-const purge = (ctx: MutationCtx) =>
-  retention().purgeAudit(ctx, { olderThanMs: RETENTION_MS });
