@@ -1,9 +1,22 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      "password-hash-wasm/scrypt": fileURLToPath(
+        new URL("./test/scrypt-stub.ts", import.meta.url),
+      ),
+      // The real WASM modules can't load under convex-test.
+      "password-hash-wasm/argon2id": fileURLToPath(
+        new URL("./test/argon2id-stub.ts", import.meta.url),
+      ),
+    },
+  },
   test: {
     environment: "edge-runtime",
     passWithNoTests: true,
+    env: { CONVEX_CLOUD_URL: "https://demo.test" },
     server: {
       deps: {
         inline: [
