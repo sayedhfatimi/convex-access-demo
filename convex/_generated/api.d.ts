@@ -10,6 +10,7 @@
 
 import type * as access from "../access.js";
 import type * as auth from "../auth.js";
+import type * as cards from "../cards.js";
 import type * as constants from "../constants.js";
 import type * as errors from "../errors.js";
 import type * as guard from "../guard.js";
@@ -29,6 +30,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   access: typeof access;
   auth: typeof auth;
+  cards: typeof cards;
   constants: typeof constants;
   errors: typeof errors;
   guard: typeof guard;
