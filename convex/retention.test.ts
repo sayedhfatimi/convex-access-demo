@@ -105,8 +105,8 @@ describe("retention", () => {
       joined: await ctx.db.query("joined").collect(),
     }));
     expect(rows.cards).toHaveLength(0);
-    // only c's own workspace has no joined rows left either: a's rows and
-    // the deleted workspace's rows are gone
+    // a's own rows and the deleted workspace's rows are gone, and so are
+    // c's (nobody joined c's workspace but a)
     expect(rows.joined).toHaveLength(0);
     // b lost the membership and the grant with the workspace
     const mine = await b.as.query(api.workspaces.mine, {});
@@ -203,5 +203,37 @@ describe("retention", () => {
       .map((r) => (r.args[0] as { round: number }).round);
     expect(Math.max(...rounds)).toBe(MAX_ROUNDS);
     expect(rounds).toHaveLength(MAX_ROUNDS);
+  });
+
+  test("a person whose erasure throws doesn't block a younger one or the audit purge", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const stuck = await signUp(t);
+    const young = await signUp(t);
+    const fresh = await signUp(t);
+    const ws = await stuck.as.mutation(api.workspaces.create, {});
+    const freshWs = await fresh.as.mutation(api.workspaces.create, {});
+    // The window of workspaces.remove: the row is gone, the scope is not, so
+    // the component still has `stuck` as an owner and redactSubject refuses.
+    await t.run((ctx) => ctx.db.delete("workspaces", ws));
+    vi.setSystemTime(Date.now() + RETENTION_MS + 60 * 60 * 1000);
+    await age(t, stuck.id, RETENTION_MS + 2 * 60 * 60 * 1000);
+    await age(t, young.id, RETENTION_MS + 60 * 60 * 1000);
+    await age(t, fresh.id, 0);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await t.mutation(internal.retention.run, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`skipped person ${stuck.id}`),
+    );
+    warn.mockRestore();
+    expect(await exists(t, young.id)).toBe(false);
+    expect(await exists(t, stuck.id)).toBe(true);
+    expect(await exists(t, fresh.id)).toBe(true);
+    const trail = await fresh.as.query(api.audit.list, {
+      workspaceId: freshWs,
+      paginationOpts: all,
+    });
+    expect(trail.page).toHaveLength(0);
   });
 });
