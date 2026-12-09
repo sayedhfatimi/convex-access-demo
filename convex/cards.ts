@@ -49,6 +49,10 @@ export const add = mutation({
       workspace(workspaceId),
       "cards.write",
     );
+    // The row goes before the scope while a workspace is being erased.
+    if (!(await ctx.db.get("workspaces", workspaceId))) {
+      refuse("NOT_FOUND", "That workspace is gone.");
+    }
     if (!Number.isInteger(label) || label < 0 || label >= CARD_LABELS.length) {
       refuse("INVALID", "Pick one of the card labels.");
     }
@@ -77,14 +81,14 @@ export const remove = mutation({
     const card = await ctx.db.get("cards", cardId);
     if (!card) refuse("NOT_FOUND", "That card is gone.");
     const scope = workspace(card.workspaceId);
-    const result = (await access.can(ctx, scope, "cards.moderate"))
-      ? await access.require(ctx, scope, "cards.moderate")
-      : card.author === userId
-        ? await access.require(ctx, scope, "cards.write")
-        : refuse(
-            "FORBIDDEN",
-            "Only a moderator can remove another person's card.",
-          );
+    let result: Awaited<ReturnType<typeof access.require>>;
+    if (await access.can(ctx, scope, "cards.moderate")) {
+      result = await access.require(ctx, scope, "cards.moderate");
+    } else if (card.author === userId) {
+      result = await access.require(ctx, scope, "cards.write");
+    } else {
+      refuse("FORBIDDEN", "Only a moderator can remove another person's card.");
+    }
     await ctx.db.delete("cards", cardId);
     if (result.via === "grant") await access.noteGrantSession(ctx, result);
     return null;
