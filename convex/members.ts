@@ -91,12 +91,17 @@ export const permissions = query({
       via: perms.via,
       patterns: perms.patterns,
     };
-    if (perms.via === "grant" && perms.grantId) {
-      // Every demo grant is `admin`, which holds `grants.open`.
+    // A member's own role outranks nothing in `via` (the first source is
+    // reported), so an open grant shows up in the patterns: read its expiry
+    // whenever the caller holds `grants.open`, through a grant or not.
+    if (perms.patterns.includes("grants.open")) {
+      const me = await access.caller(ctx);
       const grants = await access.listGrants(ctx, scope);
-      out.expiresAt = grants.find(
-        (g) => g.grantId === perms.grantId,
-      )?.expiresAt;
+      const own = grants.filter(
+        (g) => g.grantId === perms.grantId || g.subject === me?.subject,
+      );
+      const last = Math.max(...own.map((g) => g.expiresAt));
+      if (own.length > 0) out.expiresAt = last;
     }
     return out;
   },

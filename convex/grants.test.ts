@@ -1,0 +1,209 @@
+/// <reference types="vite/client" />
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
+import { access, workspace } from "./access";
+import { MAX_OPEN_GRANTS } from "./constants";
+import { setup, signUp } from "./test.setup";
+
+async function fixture(role: "viewer" | "editor" | "admin" = "viewer") {
+  const t = setup();
+  const a = await signUp(t);
+  const b = await signUp(t);
+  const ws = await a.as.mutation(api.workspaces.create, {});
+  const { token } = await a.as.mutation(api.invitations.create, {
+    workspaceId: ws,
+    role,
+  });
+  await b.as.mutation(api.invitations.accept, { token });
+  return { t, a, b, ws };
+}
+
+const trail = async (
+  a: Awaited<ReturnType<typeof signUp>>,
+  ws: Parameters<typeof workspace>[0],
+) =>
+  (
+    await a.as.run((ctx) =>
+      access.listAudit(ctx, workspace(ws), { numItems: 100, cursor: null }),
+    )
+  ).page;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("grants", () => {
+  test("an admin grants a viewer admin for one minute and the viewer's permissions show via grant with the grant's expiresAt", async () => {
+    const { a, b, ws } = await fixture("viewer");
+    const before = Date.now();
+    await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 60_000,
+      reasonIndex: 1,
+    });
+    const perms = await b.as.query(api.members.permissions, {
+      workspaceId: ws,
+    });
+    // A member's own role is the reported source; the grant lends its permissions.
+    expect(perms).toMatchObject({ role: "viewer", via: "membership" });
+    expect(perms?.patterns).toContain("grants.open");
+    expect(perms?.expiresAt).toBeGreaterThanOrEqual(before + 60_000);
+    expect(perms?.expiresAt).toBeLessThanOrEqual(Date.now() + 60_000);
+    const list = await a.as.query(api.grants.list, { workspaceId: ws });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      role: "admin",
+      reason: "Reviewing the board",
+      personName: expect.any(String),
+      openedByName: expect.any(String),
+      expiresAt: perms?.expiresAt,
+    });
+  });
+
+  test("at expiresAt the grant closes by itself", async () => {
+    vi.useFakeTimers();
+    const { t, a, b, ws } = await fixture("viewer");
+    await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 60_000,
+      reasonIndex: 0,
+    });
+    expect(
+      (await b.as.query(api.members.permissions, { workspaceId: ws }))
+        ?.patterns,
+    ).toContain("grants.open");
+    vi.advanceTimersByTime(60_001);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const after = await b.as.query(api.members.permissions, {
+      workspaceId: ws,
+    });
+    expect(after).toMatchObject({ role: "viewer", via: "membership" });
+    expect(after?.patterns).not.toContain("grants.open");
+    expect(after?.expiresAt).toBeUndefined();
+    expect((await trail(a, ws)).map((e) => e.action)).toContain(
+      "grant.expired",
+    );
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toEqual([]);
+  });
+
+  test("closing early cancels the expiry", async () => {
+    vi.useFakeTimers();
+    const { t, a, b, ws } = await fixture("viewer");
+    const grantId = await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 60_000,
+      reasonIndex: 0,
+    });
+    await a.as.mutation(api.grants.close, { workspaceId: ws, grantId });
+    expect(
+      (await b.as.query(api.members.permissions, { workspaceId: ws }))
+        ?.patterns,
+    ).not.toContain("grants.open");
+    vi.advanceTimersByTime(61_000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const actions = (await trail(a, ws)).map((e) => e.action);
+    expect(actions).toContain("grant.closed");
+    expect(actions).not.toContain("grant.expired");
+    const closed = await a.as.query(api.grants.list, {
+      workspaceId: ws,
+      includeClosed: true,
+    });
+    expect(closed).toHaveLength(1);
+    expect(closed[0]?.closeReason).toBe("revoked");
+  });
+
+  test("the holder can close their own grant", async () => {
+    const { a, b, ws } = await fixture("viewer");
+    const grantId = await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 120_000,
+      reasonIndex: 2,
+    });
+    await b.as.mutation(api.grants.close, { workspaceId: ws, grantId });
+    expect(
+      (await b.as.query(api.members.permissions, { workspaceId: ws }))
+        ?.patterns,
+    ).not.toContain("grants.open");
+  });
+
+  test("an editor can't open a grant", async () => {
+    const { a, b, ws } = await fixture("editor");
+    await expect(
+      b.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: a.id,
+        durationMs: 60_000,
+        reasonIndex: 0,
+      }),
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  });
+
+  test("grants.open refuses a person who isn't a member", async () => {
+    const { t, a, ws } = await fixture("viewer");
+    const c = await signUp(t);
+    await expect(
+      a.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: c.id,
+        durationMs: 60_000,
+        reasonIndex: 0,
+      }),
+    ).rejects.toMatchObject({ data: { code: "INVALID" } });
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toEqual([]);
+  });
+
+  test("a duration that isn't one of the three is refused by the validator", async () => {
+    const { a, b, ws } = await fixture("viewer");
+    await expect(
+      a.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: b.id,
+        // @ts-expect-error not one of the three durations
+        durationMs: 90_000,
+        reasonIndex: 0,
+      }),
+    ).rejects.toThrow();
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toEqual([]);
+  });
+
+  test("a reason index out of range is refused", async () => {
+    const { a, b, ws } = await fixture("viewer");
+    for (const reasonIndex of [3, -1, 1.5]) {
+      await expect(
+        a.as.mutation(api.grants.open, {
+          workspaceId: ws,
+          person: b.id,
+          durationMs: 60_000,
+          reasonIndex,
+        }),
+      ).rejects.toMatchObject({ data: { code: "INVALID" } });
+    }
+  });
+
+  test("the fourth open grant is refused", async () => {
+    const { a, b, ws } = await fixture("viewer");
+    for (let i = 0; i < MAX_OPEN_GRANTS; i++) {
+      await a.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: b.id,
+        durationMs: 300_000,
+        reasonIndex: 0,
+      });
+    }
+    await expect(
+      a.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: b.id,
+        durationMs: 300_000,
+        reasonIndex: 0,
+      }),
+    ).rejects.toMatchObject({ data: { code: "CAP_GRANTS" } });
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toHaveLength(
+      MAX_OPEN_GRANTS,
+    );
+  });
+});

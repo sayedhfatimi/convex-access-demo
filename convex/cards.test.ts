@@ -108,4 +108,45 @@ describe("cards", () => {
     await b.as.mutation(api.cards.add, { workspaceId: ws, label: 6 });
     expect(await sessions()).toBe(1);
   });
+
+  test("a viewer's remove is FORBIDDEN even for their own card", async () => {
+    const { t, a, b, ws } = await fixture("viewer");
+    const card = await t.run((ctx) =>
+      ctx.db.insert("cards", { workspaceId: ws, label: 0, author: b.id }),
+    );
+    await expect(
+      b.as.mutation(api.cards.remove, { cardId: card }),
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    expect(await a.as.query(api.cards.list, { workspaceId: ws })).toHaveLength(
+      1,
+    );
+  });
+
+  test("a moderator of workspace X can't remove a card of workspace Y", async () => {
+    const { a, b } = await fixture("admin");
+    // B administers X (via the invitation) but has no part in Y, which A owns.
+    const other = await a.as.mutation(api.workspaces.create, {});
+    const card = await a.as.mutation(api.cards.add, {
+      workspaceId: other,
+      label: 0,
+    });
+    await expect(
+      b.as.mutation(api.cards.remove, { cardId: card }),
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    expect(
+      await a.as.query(api.cards.list, { workspaceId: other }),
+    ).toHaveLength(1);
+  });
+
+  test("removing a deleted card gives NOT_FOUND", async () => {
+    const { a, ws } = await fixture();
+    const card = await a.as.mutation(api.cards.add, {
+      workspaceId: ws,
+      label: 0,
+    });
+    await a.as.mutation(api.cards.remove, { cardId: card });
+    await expect(
+      a.as.mutation(api.cards.remove, { cardId: card }),
+    ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+  });
 });
