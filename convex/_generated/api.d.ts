@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
 import type * as cards from "../cards.js";
 import type * as constants from "../constants.js";
@@ -30,6 +31,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  audit: typeof audit;
   auth: typeof auth;
   cards: typeof cards;
   constants: typeof constants;
