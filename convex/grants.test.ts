@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe("grants", () => {
-  test("an admin grants a viewer admin for one minute and the viewer's permissions show via grant with the grant's expiresAt", async () => {
+  test("an admin grants a viewer admin for one minute and the viewer's permissions gain the grant's patterns and its expiresAt", async () => {
     const { a, b, ws } = await fixture("viewer");
     const before = Date.now();
     await a.as.mutation(api.grants.open, {
@@ -128,6 +128,72 @@ describe("grants", () => {
       (await b.as.query(api.members.permissions, { workspaceId: ws }))
         ?.patterns,
     ).not.toContain("grants.open");
+  });
+
+  test("a viewer holding a temporary admin grant can't hand out access", async () => {
+    const { t, a, b, ws } = await fixture("viewer");
+    const c = await signUp(t);
+    const { token } = await a.as.mutation(api.invitations.create, {
+      workspaceId: ws,
+      role: "viewer",
+    });
+    await c.as.mutation(api.invitations.accept, { token });
+    const card = await a.as.mutation(api.cards.add, {
+      workspaceId: ws,
+      label: 0,
+    });
+    await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 300_000,
+      reasonIndex: 0,
+    });
+    const refused = { data: { code: "FORBIDDEN" } };
+    await expect(
+      b.as.mutation(api.invitations.create, { workspaceId: ws, role: "admin" }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      b.as.mutation(api.members.assign, {
+        workspaceId: ws,
+        person: c.id,
+        role: "admin",
+      }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      b.as.mutation(api.grants.open, {
+        workspaceId: ws,
+        person: c.id,
+        durationMs: 60_000,
+        reasonIndex: 0,
+      }),
+    ).rejects.toMatchObject(refused);
+    // Admin work that hands out nothing still works under the grant.
+    await b.as.mutation(api.cards.remove, { cardId: card });
+    expect(await a.as.query(api.cards.list, { workspaceId: ws })).toEqual([]);
+  });
+
+  test("a real admin can still hand out access", async () => {
+    const { t, a, b, ws } = await fixture("admin");
+    const c = await signUp(t);
+    const { token } = await b.as.mutation(api.invitations.create, {
+      workspaceId: ws,
+      role: "viewer",
+    });
+    await c.as.mutation(api.invitations.accept, { token });
+    await b.as.mutation(api.members.assign, {
+      workspaceId: ws,
+      person: c.id,
+      role: "editor",
+    });
+    await b.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: c.id,
+      durationMs: 60_000,
+      reasonIndex: 0,
+    });
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toHaveLength(
+      1,
+    );
   });
 
   test("an editor can't open a grant", async () => {

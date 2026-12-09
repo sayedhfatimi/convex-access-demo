@@ -9,7 +9,7 @@ import {
   MAX_OPEN_INVITATIONS,
 } from "./constants";
 import { CAP_GRANTS, CAP_INVITATIONS, CAP_MEMBERS, refuse } from "./errors";
-import { signedIn, throttle } from "./guard";
+import { requireOwnAdmin, signedIn, throttle } from "./guard";
 import { vRole } from "./members";
 
 const META = { metadata: { via: "demo" } } as const;
@@ -28,6 +28,7 @@ export const create = mutation({
   handler: async (ctx, { workspaceId, role, temporary }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
+    await requireOwnAdmin(ctx, workspaceId, userId);
     const scope = workspace(workspaceId);
     const open = await access.listInvitations(ctx, scope, { state: "pending" });
     if (open.length >= MAX_OPEN_INVITATIONS) {

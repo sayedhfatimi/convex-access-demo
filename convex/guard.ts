@@ -37,3 +37,26 @@ export async function memberOf(
     refuse("INVALID", "That person is not a member of this workspace.");
   }
 }
+
+/**
+ * Refuse unless the caller's own membership is `admin` (or they own the
+ * workspace) and not suspended. A temporary grant never suffices: it could
+ * otherwise be used to hand lasting access to a second account.
+ */
+export async function requireOwnAdmin(
+  ctx: QueryCtx,
+  ws: Id<"workspaces">,
+  userId: Id<"users">,
+): Promise<void> {
+  const page = await access.listMembers(ctx, workspace(ws), {
+    numItems: 50,
+    cursor: null,
+  });
+  const mine = page.page.find((m) => m.subject === userId);
+  if (!mine || mine.suspended || !(mine.role === "admin" || mine.isOwner)) {
+    refuse(
+      "FORBIDDEN",
+      "Only a workspace admin can hand out access; a temporary grant can't.",
+    );
+  }
+}
