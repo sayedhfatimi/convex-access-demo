@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -13,8 +13,9 @@ const retention = () =>
   access.asSystem("retention", "demo data older than 24 hours");
 
 /**
- * One step towards erasing a workspace the person owns. Returns true while
- * the workspace still has work left (the row is deleted last).
+ * One step towards erasing a workspace the person owns: cards, then the
+ * scope, then the row, which is deleted last. Returns nothing; the next
+ * round finds the same workspace again until the row is gone.
  */
 async function eraseWorkspace(
   ctx: MutationCtx,
@@ -77,33 +78,55 @@ async function erasePerson(
 
 /**
  * Erase people older than 24 hours, one step per mutation, rescheduling
- * itself until nothing is left or `MAX_ROUNDS` is reached.
+ * itself until nothing is left or `MAX_ROUNDS` is reached. A person whose
+ * step throws is skipped (`after` moves past them) so they cannot block
+ * younger people; the next hourly run, which starts without `after`, retries.
+ * The audit purge takes one step at the start and the rest once no person
+ * is left to try.
  */
 export const run = internalMutation({
-  args: { round: v.optional(v.number()) },
+  args: { round: v.optional(v.number()), after: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { round = 0 }) => {
+  handler: async (ctx, { round = 0, after }) => {
     if (round >= MAX_ROUNDS) return null;
     const cutoff = Date.now() - RETENTION_MS;
+    const floor = after ?? Number.NEGATIVE_INFINITY;
     const due = await ctx.db
       .query("users")
-      .withIndex("by_createdAt", (q) => q.lt("createdAt", cutoff))
+      .withIndex("by_createdAt", (q) =>
+        q.gt("createdAt", floor).lt("createdAt", cutoff),
+      )
       .first();
-    let again: boolean;
-    if (due) {
-      await erasePerson(ctx, due);
-      again = true;
-    } else {
-      const { more } = await retention().purgeAudit(ctx, {
-        olderThanMs: RETENTION_MS,
-      });
+    let again = false;
+    let next = after;
+    if (round === 0) {
+      const { more } = await purge(ctx);
       again = more;
+    }
+    if (due) {
+      try {
+        await erasePerson(ctx, due);
+      } catch (e) {
+        const code =
+          e instanceof ConvexError && typeof e.data?.code === "string"
+            ? e.data.code
+            : "ERROR";
+        console.warn(`retention: skipped person ${due._id}: ${code}`);
+        next = due.createdAt;
+      }
+      again = true;
+    } else if (round > 0) {
+      ({ more: again } = await purge(ctx));
     }
     if (again) {
       await ctx.scheduler.runAfter(0, internal.retention.run, {
         round: round + 1,
+        ...(next === undefined ? {} : { after: next }),
       });
     }
     return null;
   },
 });
+
+const purge = (ctx: MutationCtx) =>
+  retention().purgeAudit(ctx, { olderThanMs: RETENTION_MS });
