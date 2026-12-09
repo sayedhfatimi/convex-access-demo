@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { access, workspace } from "./access";
 import { GRANT_REASONS, MAX_OPEN_GRANTS } from "./constants";
 import { CAP_GRANTS, refuse } from "./errors";
-import { memberOf, signedIn, throttle } from "./guard";
+import { memberOf, requireOwnAdmin, signedIn, throttle } from "./guard";
 import { namesOf } from "./users";
 
 /** Audit metadata the demo attaches to every change; never taken from args. */
@@ -30,6 +30,7 @@ export const open = mutation({
   handler: async (ctx, { workspaceId, person, durationMs, reasonIndex }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
+    await requireOwnAdmin(ctx, workspaceId, userId);
     // Non-members come in only by invitation.
     await memberOf(ctx, workspaceId, person);
     if (

@@ -5,7 +5,7 @@ import { mutation, query } from "./_generated/server";
 import { access, workspace } from "./access";
 import { MAX_OWNED_WORKSPACES } from "./constants";
 import { CAP_WORKSPACES, refuse } from "./errors";
-import { memberOf, signedIn, throttle } from "./guard";
+import { memberOf, requireOwnAdmin, signedIn, throttle } from "./guard";
 import { namesOf } from "./users";
 
 export const vRole = v.union(
@@ -36,11 +36,10 @@ export const list = query({
     continueCursor: v.string(),
   }),
   handler: async (ctx, { workspaceId, paginationOpts }) => {
-    const result = await access.listMembers(
-      ctx,
-      workspace(workspaceId),
-      paginationOpts,
-    );
+    const result = await access.listMembers(ctx, workspace(workspaceId), {
+      ...paginationOpts,
+      numItems: Math.min(paginationOpts.numItems, 100),
+    });
     const rows = result.page.flatMap((m) => {
       const person = ctx.db.normalizeId("users", m.subject);
       return person ? [{ person, member: m }] : [];
@@ -91,9 +90,8 @@ export const permissions = query({
       via: perms.via,
       patterns: perms.patterns,
     };
-    // A member's own role outranks nothing in `via` (the first source is
-    // reported), so an open grant shows up in the patterns: read its expiry
-    // whenever the caller holds `grants.open`, through a grant or not.
+    // `via` reports the first source (membership) even when a grant also
+    // applies, so read the expiry whenever the caller holds `grants.open`.
     if (perms.patterns.includes("grants.open")) {
       const me = await access.caller(ctx);
       const grants = await access.listGrants(ctx, scope);
@@ -113,6 +111,7 @@ export const assign = mutation({
   handler: async (ctx, { workspaceId, person, role }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
+    await requireOwnAdmin(ctx, workspaceId, userId);
     await memberOf(ctx, workspaceId, person);
     return await access.assign(ctx, workspace(workspaceId), person, role, META);
   },

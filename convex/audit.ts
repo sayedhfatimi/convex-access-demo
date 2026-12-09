@@ -25,11 +25,10 @@ export const list = query({
     continueCursor: v.string(),
   }),
   handler: async (ctx, { workspaceId, paginationOpts }) => {
-    const result = await access.listAudit(
-      ctx,
-      workspace(workspaceId),
-      paginationOpts,
-    );
+    const result = await access.listAudit(ctx, workspace(workspaceId), {
+      ...paginationOpts,
+      numItems: Math.min(paginationOpts.numItems, 100),
+    });
     // Subjects are `users` ids for people; anything else (a bearer invitation's
     // target, say) has no generated name and is left out.
     const idOf = (raw: string | undefined): Id<"users"> | null =>
