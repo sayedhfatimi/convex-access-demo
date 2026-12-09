@@ -294,6 +294,10 @@ describe("members", () => {
           role: "editor",
         }),
       ).rejects.toMatchObject({ data: { code: "TOO_FAST" } });
+      // The last accepted assign made B a viewer; the refused one changed nothing.
+      expect(
+        await b.as.query(api.members.permissions, { workspaceId: ws }),
+      ).toMatchObject({ role: "viewer" });
     } finally {
       vi.useRealTimers();
     }

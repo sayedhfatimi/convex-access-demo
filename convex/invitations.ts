@@ -2,8 +2,13 @@ import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { access, workspace } from "./access";
-import { GRANT_REASONS, MAX_MEMBERS, MAX_OPEN_INVITATIONS } from "./constants";
-import { CAP_INVITATIONS, CAP_MEMBERS, refuse } from "./errors";
+import {
+  GRANT_REASONS,
+  MAX_MEMBERS,
+  MAX_OPEN_GRANTS,
+  MAX_OPEN_INVITATIONS,
+} from "./constants";
+import { CAP_GRANTS, CAP_INVITATIONS, CAP_MEMBERS, refuse } from "./errors";
 import { signedIn, throttle } from "./guard";
 import { vRole } from "./members";
 
@@ -125,6 +130,16 @@ export const accept = mutation({
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
     const invitation = await access.peekInvitation(ctx, token);
+    if (invitation?.state === "pending" && invitation.grantKind !== undefined) {
+      // The accepter has no `grants.open`, so count open grants through the component.
+      const grants = await ctx.runQuery(components.access.grants.list, {
+        kind: invitation.kind,
+        scopeId: invitation.scopeId,
+        view: "admin",
+        includeClosed: false,
+      });
+      if (grants.length >= MAX_OPEN_GRANTS) refuse("CAP_GRANTS", CAP_GRANTS);
+    }
     if (invitation?.state === "pending" && invitation.grantKind === undefined) {
       // The accepter isn't a member yet, so count through the component.
       const members = (await ctx.runQuery(components.access.members.list, {

@@ -209,6 +209,42 @@ describe("invitations", () => {
     ).toMatchObject({ outcome: "grant" });
   });
 
+  test("the fourth open grant is refused and creates nothing", async () => {
+    const { t, a, ws } = await fixture();
+    for (let i = 0; i < 3; i++) {
+      const p = await signUp(t);
+      const { token } = await a.as.mutation(api.invitations.create, {
+        workspaceId: ws,
+        role: "viewer",
+        temporary: 300_000,
+      });
+      await p.as.mutation(api.invitations.accept, { token });
+    }
+    const fourth = await signUp(t);
+    const { token } = await a.as.mutation(api.invitations.create, {
+      workspaceId: ws,
+      role: "viewer",
+      temporary: 300_000,
+    });
+    await expect(
+      fourth.as.mutation(api.invitations.accept, { token }),
+    ).rejects.toMatchObject({ data: { code: "CAP_GRANTS" } });
+    expect(
+      await fourth.as.query(api.members.permissions, { workspaceId: ws }),
+    ).toBeNull();
+    expect(
+      await t.run((ctx) =>
+        ctx.db
+          .query("joined")
+          .withIndex("by_person", (q) => q.eq("person", fourth.id))
+          .collect(),
+      ),
+    ).toEqual([]);
+    expect((await a.as.query(api.invitations.peek, { token }))?.state).toBe(
+      "pending",
+    );
+  });
+
   test("the sixth open invitation is refused", async () => {
     const { a, ws } = await fixture();
     for (let i = 0; i < 5; i++) {
