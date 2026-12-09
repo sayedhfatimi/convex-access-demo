@@ -1,6 +1,7 @@
 import { defineAccess, definePolicy } from "@sayedhfatimi/convex-access";
 import { convexAuth } from "@sayedhfatimi/convex-access/convex-auth";
 import { components } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 
 const CLOUD = process.env.CONVEX_CLOUD_URL;
 if (!CLOUD) throw new Error("CONVEX_CLOUD_URL is not set");
@@ -45,5 +46,5 @@ export const access = defineAccess(components.access, {
   adapter: convexAuth(),
 });
 
-// Task 3 narrows `id` to `Id<"workspaces">` once that table exists.
-export const workspace = (id: string) => access.scope("workspace", id);
+export const workspace = (id: Id<"workspaces">) =>
+  access.scope("workspace", id);

@@ -12,9 +12,11 @@ import type * as access from "../access.js";
 import type * as auth from "../auth.js";
 import type * as constants from "../constants.js";
 import type * as errors from "../errors.js";
+import type * as guard from "../guard.js";
 import type * as limits from "../limits.js";
 import type * as names from "../names.js";
 import type * as users from "../users.js";
+import type * as workspaces from "../workspaces.js";
 
 import type {
   ApiFromModules,
@@ -27,9 +29,11 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   constants: typeof constants;
   errors: typeof errors;
+  guard: typeof guard;
   limits: typeof limits;
   names: typeof names;
   users: typeof users;
+  workspaces: typeof workspaces;
 }>;
 
 /**

@@ -7,6 +7,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { register as registerAccess } from "@sayedhfatimi/convex-access/test";
 import { convexTest } from "convex-test";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { ISSUER } from "./access";
 import schema from "./schema";
 
@@ -41,7 +42,7 @@ export async function signUp(t: Demo) {
   if (result.status !== "complete") {
     throw new Error(`sign-up failed: ${JSON.stringify(result)}`);
   }
-  const id = result.tokens.userId;
+  const id = result.tokens.userId as Id<"users">;
   const as = t.withIdentity({
     ...sessionIdentity(result.tokens),
     issuer: ISSUER,
