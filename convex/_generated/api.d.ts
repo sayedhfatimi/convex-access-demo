@@ -13,6 +13,7 @@ import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
 import type * as cards from "../cards.js";
 import type * as constants from "../constants.js";
+import type * as crons from "../crons.js";
 import type * as errors from "../errors.js";
 import type * as grants from "../grants.js";
 import type * as guard from "../guard.js";
@@ -20,6 +21,7 @@ import type * as invitations from "../invitations.js";
 import type * as limits from "../limits.js";
 import type * as members from "../members.js";
 import type * as names from "../names.js";
+import type * as retention from "../retention.js";
 import type * as users from "../users.js";
 import type * as workspaces from "../workspaces.js";
 
@@ -35,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   cards: typeof cards;
   constants: typeof constants;
+  crons: typeof crons;
   errors: typeof errors;
   grants: typeof grants;
   guard: typeof guard;
@@ -42,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   limits: typeof limits;
   members: typeof members;
   names: typeof names;
+  retention: typeof retention;
   users: typeof users;
   workspaces: typeof workspaces;
 }>;
