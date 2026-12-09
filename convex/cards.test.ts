@@ -149,4 +149,15 @@ describe("cards", () => {
       a.as.mutation(api.cards.remove, { cardId: card }),
     ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
   });
+
+  test("no card is added to a workspace whose row is already gone", async () => {
+    const { t, a, ws } = await fixture();
+    // The window of an erasure: the row is deleted, the scope is not yet.
+    await t.run((ctx) => ctx.db.delete("workspaces", ws));
+    await expect(
+      a.as.mutation(api.cards.add, { workspaceId: ws, label: 0 }),
+    ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    const cards = await t.run((ctx) => ctx.db.query("cards").collect());
+    expect(cards).toHaveLength(0);
+  });
 });
