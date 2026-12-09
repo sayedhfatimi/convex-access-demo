@@ -86,6 +86,12 @@ describe("grants", () => {
       "grant.expired",
     );
     expect(await a.as.query(api.grants.list, { workspaceId: ws })).toEqual([]);
+    const closed = await a.as.query(api.grants.list, {
+      workspaceId: ws,
+      includeClosed: true,
+    });
+    expect(closed).toHaveLength(1);
+    expect(closed[0]?.closeReason).toBe("expired");
   });
 
   test("closing early cancels the expiry", async () => {
@@ -170,6 +176,30 @@ describe("grants", () => {
     // Admin work that hands out nothing still works under the grant.
     await b.as.mutation(api.cards.remove, { cardId: card });
     expect(await a.as.query(api.cards.list, { workspaceId: ws })).toEqual([]);
+  });
+
+  test("a grant can't resume a suspended member, a real admin can", async () => {
+    const { t, a, b, ws } = await fixture("viewer");
+    const c = await signUp(t);
+    const { token } = await a.as.mutation(api.invitations.create, {
+      workspaceId: ws,
+      role: "viewer",
+    });
+    await c.as.mutation(api.invitations.accept, { token });
+    await a.as.mutation(api.members.suspend, { workspaceId: ws, person: c.id });
+    await a.as.mutation(api.grants.open, {
+      workspaceId: ws,
+      person: b.id,
+      durationMs: 300_000,
+      reasonIndex: 0,
+    });
+    await expect(
+      b.as.mutation(api.members.resume, { workspaceId: ws, person: c.id }),
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await a.as.mutation(api.members.resume, { workspaceId: ws, person: c.id });
+    expect(
+      await c.as.query(api.members.permissions, { workspaceId: ws }),
+    ).toMatchObject({ role: "viewer", via: "membership" });
   });
 
   test("a real admin can still hand out access", async () => {

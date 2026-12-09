@@ -147,6 +147,7 @@ export const resume = mutation({
   handler: async (ctx, { workspaceId, person }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
+    await requireOwnAdmin(ctx, workspaceId, userId);
     await memberOf(ctx, workspaceId, person);
     await access.resume(ctx, workspace(workspaceId), person, META);
     return null;
