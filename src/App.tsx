@@ -225,8 +225,8 @@ export function App() {
               <a href={`${DOCS}/machine-callers/`}>Docs</a>
             </li>
             <li>
-              <strong>Erasure</strong>: it runs, in the hourly clean-up, but has
-              no panel. <a href={`${DOCS}/audit-and-erasure/`}>Docs</a>
+              <strong>Erasure</strong>: it runs, in the 5-minute clean-up, but
+              has no panel. <a href={`${DOCS}/audit-and-erasure/`}>Docs</a>
             </li>
           </ul>
         </section>
