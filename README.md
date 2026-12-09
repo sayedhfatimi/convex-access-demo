@@ -30,7 +30,7 @@ The demo is open to strangers, so it is built to do very little with what they t
 - **The caller comes from the sign-in only.** No function takes a caller, actor, issuer, scope kind or audit text as an argument. A target person is accepted only when already a member of the workspace.
 - **Rate limits.** Sign-ups: one every 3 seconds in bursts of 10, and 1,000 a day. Writes: 30 a minute per person, in bursts of 15. New workspaces: 500 a day. Daily windows reset at 00:00 UTC. A refused write spends no shared budget.
 - **Caps.** A person owns up to 3 workspaces. A workspace holds up to 6 members, 5 open invitations, 3 open grants and 30 cards.
-- **Everything is deleted 24 hours after sign-up.** An hourly cron erases each person older than that: their workspaces, memberships and grants, Convex Auth sessions, username and profile. The same job purges the audit trail past 24 hours.
+- **People and their data are deleted 24 hours after sign-up.** A cron that runs every 5 minutes erases each person older than that: their workspaces, memberships and grants, Convex Auth sessions, username, profile and write-limit state. A second cron, also every 5 minutes, purges audit entries 24 hours after they were written. Those entries are pseudonymised when their person is erased, so they can outlive sign-up by up to about 48 hours. Add up to 5 minutes of cron lag to either.
 - No cookies, no analytics, no web fonts and no third-party requests. The page talks only to the Convex deployment.
 
 ## Sign-in abuse notes
@@ -38,10 +38,11 @@ The demo is open to strangers, so it is built to do very little with what they t
 None of these blocks the demo. They are the trade-offs of an anonymous, open sign-up.
 
 1. **Sign-ups are anonymous.** Anyone can call the sign-up function directly, and Convex functions see no IP, so the only brakes are the global limits. An abuser can use up the daily sign-up budget and turn everyone else away until 00:00 UTC. A page-level firewall would not help, because those calls go straight to Convex. The fix would be a cheap proof of work or a challenge token verified before sign-up. It is not built.
-2. **Convex Auth leaves a little residue.** 2.1.0 has no API to delete a password row or the core's created-user row, so each sign-up leaves two small rows. The username, sessions and the demo's own rows are deleted. The daily sign-up limit bounds it.
-3. **Hashing cost.** Sign-up hashes the password in the mutation. The demo's own check runs first and can refuse, so a refused sign-up costs only validation and one lookup.
-4. **No password sign-in is exported**, so the password component's per-user throttle cannot be used to lock a known account.
-5. **Queries cannot be rate-limited.** Every public query is bounded by an index range with a cap or by pagination, and looking up an invitation needs a 256-bit token.
+2. **One account can use up the workspace budget.** The 500 a day for new workspaces is global. A single account alternating create and remove at the write limit (30 a minute) uses all of it in about 35 minutes, and everyone else is refused until 00:00 UTC. Like sign-ups, it needs a per-caller identity the demo does not have.
+3. **Convex Auth leaves a little residue.** 2.1.0 has no API to delete a password row or the core's created-user row, so each sign-up leaves two small rows. The username, sessions and the demo's own rows are deleted. The daily sign-up limit bounds it.
+4. **Hashing cost.** Sign-up hashes the password in the mutation. The demo's own check runs first and can refuse, so a refused sign-up costs only validation and one lookup.
+5. **No password sign-in is exported**, so the password component's per-user throttle cannot be used to lock a known account.
+6. **Queries cannot be rate-limited.** Every public query is bounded by an index range with a cap or by pagination, and looking up an invitation needs a 256-bit token.
 
 ## Run it yourself
 
@@ -62,7 +63,7 @@ bun run dev
 
 ## The vendored package
 
-`@sayedhfatimi/convex-access` 0.1.0 is not on npm yet, so this repo vendors a packed tarball of the component's `main` branch, `vendor/sayedhfatimi-convex-access-0.1.0.tgz`, and `package.json` points at it:
+`@sayedhfatimi/convex-access` 0.1.0 is not on npm yet, so this repo vendors a packed tarball of the component's `main` branch, `vendor/sayedhfatimi-convex-access-0.1.0.tgz`, and `package.json` points at it. The tarball was packed from convex-access `main` at `ba7b83f`; its SHA-256 is `c6123e22eded73993120ac3f39e593f09e48216c28d83673eb172032b0d16c01` (check with `sha256sum vendor/*.tgz`).
 
 ```json
 "@sayedhfatimi/convex-access": "file:./vendor/sayedhfatimi-convex-access-0.1.0.tgz"
