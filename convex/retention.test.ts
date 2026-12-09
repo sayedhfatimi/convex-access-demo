@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { access, workspace } from "./access";
+import { rateLimiter } from "./limits";
 import { MAX_ROUNDS, RETENTION_MS } from "./retention";
 import { type Demo, setup, signUp } from "./test.setup";
 
@@ -90,6 +91,15 @@ describe("retention", () => {
     expect(await username(t, a.id)).not.toBeNull();
     expect((await sessions(t, a.id)).length).toBeGreaterThan(0);
     expect(await residue()).toEqual({ invitations: 2, grants: 1 });
+    const writes = (id: Id<"users">) =>
+      t.run(async (ctx) => {
+        const { value } = await rateLimiter.getValue(ctx, "writes", {
+          key: id,
+        });
+        return value;
+      });
+    const full = await writes(c.id); // c has written once: nearly full
+    expect(await writes(a.id)).toBeLessThan(full - 2);
 
     await age(t, a.id, RETENTION_MS + 60 * 60 * 1000);
     vi.useFakeTimers();
@@ -100,6 +110,8 @@ describe("retention", () => {
     expect(await exists(t, own)).toBe(false);
     expect(await username(t, a.id)).toBeNull();
     expect(await sessions(t, a.id)).toHaveLength(0);
+    // the person's write-limit row is gone: a fresh key reads full
+    expect(await writes(a.id)).toBeGreaterThan(full);
     const rows = await t.run(async (ctx) => ({
       cards: await ctx.db.query("cards").collect(),
       joined: await ctx.db.query("joined").collect(),
@@ -168,7 +180,7 @@ describe("retention", () => {
     expect(before.page.length).toBeGreaterThan(0);
     vi.setSystemTime(Date.now() + RETENTION_MS + 60 * 60 * 1000);
     await age(t, a.id, 0); // keep the person fresh; only the trail is old
-    await t.mutation(internal.retention.run, {});
+    await t.mutation(internal.retention.purge, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await a.as.query(api.audit.list, {
       workspaceId: ws,
@@ -205,14 +217,13 @@ describe("retention", () => {
     expect(rounds).toHaveLength(MAX_ROUNDS);
   });
 
-  test("a person whose erasure throws doesn't block a younger one or the audit purge", async () => {
+  test("a person whose erasure throws doesn't block a younger one", async () => {
     vi.useFakeTimers();
     const t = setup();
     const stuck = await signUp(t);
     const young = await signUp(t);
     const fresh = await signUp(t);
     const ws = await stuck.as.mutation(api.workspaces.create, {});
-    const freshWs = await fresh.as.mutation(api.workspaces.create, {});
     // The window of workspaces.remove: the row is gone, the scope is not, so
     // the component still has `stuck` as an owner and redactSubject refuses.
     await t.run((ctx) => ctx.db.delete("workspaces", ws));
@@ -230,10 +241,38 @@ describe("retention", () => {
     expect(await exists(t, young.id)).toBe(false);
     expect(await exists(t, stuck.id)).toBe(true);
     expect(await exists(t, fresh.id)).toBe(true);
-    const trail = await fresh.as.query(api.audit.list, {
-      workspaceId: freshWs,
-      paginationOpts: all,
+  });
+
+  test("two due people with the same createdAt: the second is erased though the first throws", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const stuck = await signUp(t);
+    const other = await signUp(t);
+    const ws = await stuck.as.mutation(api.workspaces.create, {});
+    await t.run((ctx) => ctx.db.delete("workspaces", ws));
+    const same = Date.now() - RETENTION_MS - 60 * 60 * 1000;
+    await t.run(async (ctx) => {
+      await ctx.db.patch("users", stuck.id, { createdAt: same });
+      await ctx.db.patch("users", other.id, { createdAt: same });
     });
-    expect(trail.page).toHaveLength(0);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await t.mutation(internal.retention.run, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    warn.mockRestore();
+    expect(await exists(t, stuck.id)).toBe(true);
+    expect(await exists(t, other.id)).toBe(false);
+  });
+
+  test("the audit purge chain stops at MAX_ROUNDS", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const a = await signUp(t);
+    await a.as.mutation(api.workspaces.create, {});
+    vi.setSystemTime(Date.now() + RETENTION_MS + 60 * 60 * 1000);
+    await t.mutation(internal.retention.purge, { round: MAX_ROUNDS });
+    const runs = await t.run((ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    expect(runs.filter((r) => r.name.includes("retention"))).toHaveLength(0);
   });
 });
