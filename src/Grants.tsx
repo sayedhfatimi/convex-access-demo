@@ -26,7 +26,11 @@ function Open({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
     members.status === "success"
       ? members.data.page.filter((m) => m.person !== me?.id)
       : [];
-  const chosen = person || others[0]?.person;
+  // A person who has left the list (removed, or the workspace changed) is no
+  // longer chosen, so Open grant never sends a stale id.
+  const chosen = others.some((m) => m.person === person)
+    ? (person as Id<"users">)
+    : others[0]?.person;
 
   return (
     <>
