@@ -5,6 +5,7 @@ import { query } from "./_generated/server";
 import { access, workspace } from "./access";
 import { namesOf } from "./users";
 
+// #region audit
 export const list = query({
   args: {
     workspaceId: v.id("workspaces"),
@@ -61,3 +62,4 @@ export const list = query({
     };
   },
 });
+// #endregion

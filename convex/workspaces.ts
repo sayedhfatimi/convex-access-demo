@@ -17,6 +17,7 @@ import { ANIMALS } from "./names";
 const MAX_LISTED = 20;
 const BATCH = 256;
 
+// #region create
 export const create = mutation({
   args: {},
   returns: v.id("workspaces"),
@@ -44,6 +45,7 @@ export const create = mutation({
     return id;
   },
 });
+// #endregion
 
 export const mine = query({
   args: {},
@@ -61,10 +63,12 @@ export const mine = query({
     const userId = caller && ctx.db.normalizeId("users", caller.subject);
     if (!userId) return [];
     const ids = new Set<Id<"workspaces">>();
+    // #region my-scopes
     for (const s of await access.myScopes(ctx, "workspace")) {
       const id = ctx.db.normalizeId("workspaces", s.scopeId);
       if (id) ids.add(id);
     }
+    // #endregion
     const joined = await ctx.db
       .query("joined")
       .withIndex("by_person", (q) => q.eq("person", userId))

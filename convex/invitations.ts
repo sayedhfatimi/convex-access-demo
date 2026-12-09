@@ -16,6 +16,7 @@ const META = { metadata: { via: "demo" } } as const;
 const EXPIRES_IN_MS = 15 * 60_000;
 const MAX_LISTED = 20;
 
+// #region invite
 export const create = mutation({
   args: {
     workspaceId: v.id("workspaces"),
@@ -53,6 +54,7 @@ export const create = mutation({
     });
   },
 });
+// #endregion
 
 export const list = query({
   args: { workspaceId: v.id("workspaces") },
@@ -121,6 +123,7 @@ export const peek = query({
   },
 });
 
+// #region accept
 export const accept = mutation({
   args: { token: v.string() },
   returns: v.object({
@@ -165,3 +168,4 @@ export const accept = mutation({
     return { workspaceId, outcome: result.outcome };
   },
 });
+// #endregion

@@ -67,6 +67,7 @@ export const add = mutation({
   },
 });
 
+// #region remove
 export const remove = mutation({
   args: { cardId: v.id("cards") },
   returns: v.null(),
@@ -89,3 +90,4 @@ export const remove = mutation({
     return null;
   },
 });
+// #endregion

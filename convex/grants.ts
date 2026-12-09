@@ -14,6 +14,7 @@ const MAX_LISTED = 20;
 const openerOf = (actor: { type: string; subject?: string }) =>
   actor.subject ?? "";
 
+// #region open
 export const open = mutation({
   args: {
     workspaceId: v.id("workspaces"),
@@ -62,6 +63,7 @@ export const open = mutation({
     return grantId;
   },
 });
+// #endregion
 
 export const close = mutation({
   args: { workspaceId: v.id("workspaces"), grantId: v.string() },

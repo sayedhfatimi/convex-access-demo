@@ -62,6 +62,7 @@ export const list = query({
   },
 });
 
+// #region permissions
 export const permissions = query({
   args: { workspaceId: v.id("workspaces") },
   returns: v.union(
@@ -104,7 +105,9 @@ export const permissions = query({
     return out;
   },
 });
+// #endregion
 
+// #region assign
 export const assign = mutation({
   args: { workspaceId: v.id("workspaces"), person: v.id("users"), role: vRole },
   returns: v.string(),
@@ -116,6 +119,7 @@ export const assign = mutation({
     return await access.assign(ctx, workspace(workspaceId), person, role, META);
   },
 });
+// #endregion
 
 export const revoke = mutation({
   args: { workspaceId: v.id("workspaces"), person: v.id("users") },

@@ -38,6 +38,7 @@ export async function memberOf(
   }
 }
 
+// #region own-admin
 /**
  * Refuse unless the caller's own membership is `admin` (or they own the
  * workspace) and not suspended. A temporary grant never suffices: it could
@@ -60,3 +61,4 @@ export async function requireOwnAdmin(
     );
   }
 }
+// #endregion
