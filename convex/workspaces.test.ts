@@ -170,7 +170,7 @@ describe("workspaces", () => {
     const id = await b.as.mutation(api.workspaces.create, {});
     await expect(
       a.as.mutation(api.workspaces.remove, { workspaceId: id }),
-    ).rejects.toMatchObject({ data: { code: expect.stringMatching(/./) } });
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
     expect(await t.run((ctx) => ctx.db.get("workspaces", id))).not.toBeNull();
   });
 
@@ -189,6 +189,15 @@ describe("workspaces", () => {
       await expect(
         a.as.mutation(api.workspaces.create, {}),
       ).rejects.toMatchObject({ data: { code: "TOO_FAST" } });
+      // The refused create spent no daily budget: 8 of the 500 were used.
+      const fits = await t.run((ctx) =>
+        rateLimiter.check(ctx, "workspacesDaily", { count: 492 }),
+      );
+      const over = await t.run((ctx) =>
+        rateLimiter.check(ctx, "workspacesDaily", { count: 493 }),
+      );
+      expect(fits.ok).toBe(true);
+      expect(over.ok).toBe(false);
     } finally {
       vi.useRealTimers();
     }
