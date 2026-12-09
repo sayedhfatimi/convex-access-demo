@@ -99,8 +99,9 @@ export const permissions = query({
       const own = grants.filter(
         (g) => g.grantId === perms.grantId || g.subject === me?.subject,
       );
-      const last = Math.max(...own.map((g) => g.expiresAt));
-      if (own.length > 0) out.expiresAt = last;
+      if (own.length > 0) {
+        out.expiresAt = Math.max(...own.map((g) => g.expiresAt));
+      }
     }
     return out;
   },
