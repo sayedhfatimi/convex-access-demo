@@ -61,21 +61,9 @@ bun run dev
 
 `bun run check` runs Biome, the type checks for the app and for `convex/`, and the tests.
 
-## The vendored package
+## The component
 
-`@sayedhfatimi/convex-access` 0.1.0 is not on npm yet, so this repo vendors a packed tarball of the component's `main` branch, `vendor/sayedhfatimi-convex-access-0.1.0.tgz`, and `package.json` points at it. The tarball was packed from convex-access `main` at `ba7b83f`; its SHA-256 is `c6123e22eded73993120ac3f39e593f09e48216c28d83673eb172032b0d16c01` (check with `sha256sum vendor/*.tgz`).
-
-```json
-"@sayedhfatimi/convex-access": "file:./vendor/sayedhfatimi-convex-access-0.1.0.tgz"
-```
-
-Once 0.1.0 is on npm, change that one line to
-
-```json
-"@sayedhfatimi/convex-access": "^0.1.0"
-```
-
-delete `vendor/`, and run `bun install`.
+The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.0`). Until 0.1.0 was published it ran on a packed tarball of the component's `main`; that tarball is gone.
 
 ## Deploy
 
