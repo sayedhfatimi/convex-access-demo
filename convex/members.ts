@@ -79,31 +79,15 @@ export const permissions = query({
     const scope = workspace(workspaceId);
     const perms = await access.permissions(ctx, scope);
     if (!perms) return null;
-    const out: {
-      role: string;
-      isOwner: boolean;
-      via: string;
-      patterns: string[];
-      expiresAt?: number;
-    } = {
+    // A grant that outranks the person's membership is the reported source,
+    // with its expiry: the page counts it down.
+    return {
       role: perms.role,
       isOwner: perms.isOwner,
       via: perms.via,
       patterns: perms.patterns,
+      ...(perms.expiresAt !== undefined ? { expiresAt: perms.expiresAt } : {}),
     };
-    // `via` reports the first source (membership) even when a grant also
-    // applies, so read the expiry whenever the caller holds `grants.open`.
-    if (perms.patterns.includes("grants.open")) {
-      const me = await access.caller(ctx);
-      const grants = await access.listGrants(ctx, scope);
-      const own = grants.filter(
-        (g) => g.grantId === perms.grantId || g.subject === me?.subject,
-      );
-      if (own.length > 0) {
-        out.expiresAt = Math.max(...own.map((g) => g.expiresAt));
-      }
-    }
-    return out;
   },
 });
 // #endregion
