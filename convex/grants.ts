@@ -80,6 +80,8 @@ export const list = query({
       grantId: v.string(),
       personName: v.string(),
       openedByName: v.string(),
+      /** Opened by accepting an invitation: the opener is then the holder. */
+      viaInvitation: v.boolean(),
       role: v.string(),
       reason: v.string(),
       expiresAt: v.number(),
@@ -105,6 +107,7 @@ export const list = query({
       grantId: g.grantId,
       personName: nameOf(g.subject),
       openedByName: nameOf(openerOf(g.openedBy)),
+      viaInvitation: g.invitationId !== undefined,
       role: g.role,
       reason: g.reason,
       expiresAt: g.expiresAt,
