@@ -63,7 +63,7 @@ bun run dev
 
 ## The component
 
-The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.0`). Until 0.1.0 was published it ran on a packed tarball of the component's `main`; that tarball is gone.
+The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.3`). Until 0.1.0 was published it ran on a packed tarball of the component's `main`; that tarball is gone.
 
 ## Deploy
 

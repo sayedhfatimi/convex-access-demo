@@ -45,8 +45,8 @@ describe("grants", () => {
     const perms = await b.as.query(api.members.permissions, {
       workspaceId: ws,
     });
-    // A member's own role is the reported source; the grant lends its permissions.
-    expect(perms).toMatchObject({ role: "viewer", via: "membership" });
+    // The grant outranks the viewer's membership, so it is the reported source.
+    expect(perms).toMatchObject({ role: "admin", via: "grant" });
     expect(perms?.patterns).toContain("grants.open");
     expect(perms?.expiresAt).toBeGreaterThanOrEqual(before + 60_000);
     expect(perms?.expiresAt).toBeLessThanOrEqual(Date.now() + 60_000);
