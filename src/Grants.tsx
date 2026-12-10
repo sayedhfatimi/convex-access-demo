@@ -130,7 +130,10 @@ function List({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
                 <strong>{g.personName}</strong>{" "}
                 <span className="tag">{g.role}</span>{" "}
                 <span className="muted small">
-                  from {g.openedByName}: {g.reason}
+                  {g.viaInvitation
+                    ? "via invitation"
+                    : `from ${g.openedByName}`}
+                  : {g.reason}
                 </span>
               </div>
               {g.closedAt === undefined ? (

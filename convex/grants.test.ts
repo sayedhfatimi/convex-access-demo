@@ -58,6 +58,7 @@ describe("grants", () => {
       reason: "Reviewing the board",
       personName: expect.any(String),
       openedByName: expect.any(String),
+      viaInvitation: false,
       expiresAt: perms?.expiresAt,
     });
   });

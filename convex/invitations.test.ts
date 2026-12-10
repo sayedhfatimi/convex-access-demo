@@ -162,6 +162,9 @@ describe("invitations", () => {
       paginationOpts: page,
     });
     expect(members.page.map((m) => m.person)).toEqual([a.id]);
+    // The grant links the invitation, so the list says it came through one.
+    const grants = await a.as.query(api.grants.list, { workspaceId: ws });
+    expect(grants[0]).toMatchObject({ viaInvitation: true });
     // But `myGrants` puts the workspace in B's list.
     const mine = await b.as.query(api.workspaces.mine, {});
     expect(mine).toMatchObject([{ workspaceId: ws, via: "grant" }]);
