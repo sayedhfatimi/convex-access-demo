@@ -165,11 +165,12 @@ export function App() {
             <p>
               An admin changes roles, suspends and resumes, removes, and hands
               over ownership; anyone can leave. The other pane changes the
-              moment it happens. Handing out access needs a real admin
-              membership: a temporary grant can&apos;t.
+              moment it happens. A temporary admin can&apos;t hand out access:
+              the grant kind is declared <code>delegate: false</code>, so the
+              component refuses it and the demo says why.
             </p>
           }
-          code={regionsNamed("assign", "own-admin")}
+          code={regionsNamed("assign", "grant-kind", "hand-out")}
           register={register}
         />
         <Demo

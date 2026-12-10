@@ -1,7 +1,8 @@
+import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { access, workspace } from "./access";
-import { refuse, TOO_FAST } from "./errors";
+import { HAND_OUT, refuse, TOO_FAST } from "./errors";
 import { rateLimiter } from "./limits";
 
 /** The signed-in person's `users` id, from `ctx.auth` only. */
@@ -38,27 +39,32 @@ export async function memberOf(
   }
 }
 
-// #region own-admin
+// #region hand-out
 /**
- * Refuse unless the caller's own membership is `admin` (or they own the
- * workspace) and not suspended. A temporary grant never suffices: it could
- * otherwise be used to hand lasting access to a second account.
+ * Run a change that hands out access: invite, assign, resume or open a grant.
+ * The policy declares the `temporary` grant kind `delegate: false`, so the
+ * component refuses one made through such a grant alone. When the caller's
+ * access comes from that grant, the refusal says why.
  */
-export async function requireOwnAdmin(
+export async function handingOut<T>(
   ctx: QueryCtx,
   ws: Id<"workspaces">,
-  userId: Id<"users">,
-): Promise<void> {
-  const page = await access.listMembers(ctx, workspace(ws), {
-    numItems: 50,
-    cursor: null,
-  });
-  const mine = page.page.find((m) => m.subject === userId);
-  if (!mine || mine.suspended || !(mine.role === "admin" || mine.isOwner)) {
-    refuse(
-      "FORBIDDEN",
-      "Only a workspace admin can hand out access; a temporary grant can't.",
-    );
+  change: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await change();
+  } catch (error) {
+    if (isForbidden(error)) {
+      const perms = await access.permissions(ctx, workspace(ws));
+      if (perms?.via === "grant") refuse("FORBIDDEN", HAND_OUT);
+    }
+    throw error;
   }
 }
 // #endregion
+
+const isForbidden = (error: unknown) =>
+  error instanceof ConvexError &&
+  typeof error.data === "object" &&
+  error.data !== null &&
+  error.data.code === "FORBIDDEN";

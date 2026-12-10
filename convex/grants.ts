@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { access, workspace } from "./access";
 import { GRANT_REASONS, MAX_OPEN_GRANTS } from "./constants";
 import { CAP_GRANTS, refuse } from "./errors";
-import { memberOf, requireOwnAdmin, signedIn, throttle } from "./guard";
+import { handingOut, memberOf, signedIn, throttle } from "./guard";
 import { namesOf } from "./users";
 
 /** Audit metadata the demo attaches to every change; never taken from args. */
@@ -31,7 +31,6 @@ export const open = mutation({
   handler: async (ctx, { workspaceId, person, durationMs, reasonIndex }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
-    await requireOwnAdmin(ctx, workspaceId, userId);
     // Non-members come in only by invitation.
     await memberOf(ctx, workspaceId, person);
     if (
@@ -45,15 +44,17 @@ export const open = mutation({
     // The opener holds `grants.open`, so they can count the open grants.
     const open = await access.listGrants(ctx, scope);
     if (open.length >= MAX_OPEN_GRANTS) refuse("CAP_GRANTS", CAP_GRANTS);
-    const grantId = await access.openGrant(ctx, scope, {
-      subject: person,
-      role: "admin",
-      kind: "temporary",
-      reason: GRANT_REASONS[reasonIndex],
-      durationMs,
-      ...META,
-    });
-    return grantId;
+    // Every demo grant is `admin`: the page tells the story of a temporary admin.
+    return await handingOut(ctx, workspaceId, () =>
+      access.openGrant(ctx, scope, {
+        subject: person,
+        role: "admin",
+        kind: "temporary",
+        reason: GRANT_REASONS[reasonIndex],
+        durationMs,
+        ...META,
+      }),
+    );
   },
 });
 // #endregion

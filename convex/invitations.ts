@@ -9,7 +9,7 @@ import {
   MAX_OPEN_INVITATIONS,
 } from "./constants";
 import { CAP_GRANTS, CAP_INVITATIONS, CAP_MEMBERS, refuse } from "./errors";
-import { requireOwnAdmin, signedIn, throttle } from "./guard";
+import { handingOut, signedIn, throttle } from "./guard";
 import { vRole } from "./members";
 
 const META = { metadata: { via: "demo" } } as const;
@@ -29,29 +29,30 @@ export const create = mutation({
   handler: async (ctx, { workspaceId, role, temporary }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
-    await requireOwnAdmin(ctx, workspaceId, userId);
     const scope = workspace(workspaceId);
     const open = await access.listInvitations(ctx, scope, { state: "pending" });
     if (open.length >= MAX_OPEN_INVITATIONS) {
       refuse("CAP_INVITATIONS", CAP_INVITATIONS);
     }
     // Every demo grant is `admin`; the invited role only applies to a membership.
-    return await access.invite(ctx, scope, {
-      target: "demo-link",
-      bind: "bearer",
-      role: temporary ? "admin" : role,
-      expiresInMs: EXPIRES_IN_MS,
-      ...(temporary
-        ? {
-            grant: {
-              kind: "temporary" as const,
-              reason: GRANT_REASONS[0],
-              durationMs: temporary,
-            },
-          }
-        : {}),
-      ...META,
-    });
+    return await handingOut(ctx, workspaceId, () =>
+      access.invite(ctx, scope, {
+        target: "demo-link",
+        bind: "bearer",
+        role: temporary ? "admin" : role,
+        expiresInMs: EXPIRES_IN_MS,
+        ...(temporary
+          ? {
+              grant: {
+                kind: "temporary" as const,
+                reason: GRANT_REASONS[0],
+                durationMs: temporary,
+              },
+            }
+          : {}),
+        ...META,
+      }),
+    );
   },
 });
 // #endregion
