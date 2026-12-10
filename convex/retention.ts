@@ -8,7 +8,6 @@ import { rateLimiter } from "./limits";
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
 export const MAX_ROUNDS = 50;
 const CARD_BATCH = 100;
-const BATCH = 256;
 
 const retention = () =>
   access.asSystem("retention", "demo data older than 24 hours");
@@ -29,13 +28,8 @@ async function eraseWorkspace(
   for (const c of cards) await ctx.db.delete("cards", c._id);
   if (cards.length === CARD_BATCH) return;
 
-  const joined = await ctx.db
-    .query("joined")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
-    .take(BATCH);
-  for (const j of joined) await ctx.db.delete("joined", j._id);
   const { more } = await retention().deleteScope(ctx, workspace(ws._id));
-  if (more || joined.length === BATCH) return;
+  if (more) return;
   await ctx.db.delete("workspaces", ws._id);
 }
 
@@ -68,12 +62,6 @@ async function erasePerson(
     userId: person._id,
   });
 
-  const joined = await ctx.db
-    .query("joined")
-    .withIndex("by_person", (q) => q.eq("person", person._id))
-    .take(BATCH);
-  for (const j of joined) await ctx.db.delete("joined", j._id);
-  if (joined.length === BATCH) return;
   await rateLimiter.reset(ctx, "writes", { key: person._id });
   await ctx.db.delete("users", person._id);
 }

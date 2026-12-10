@@ -11,14 +11,6 @@ export default defineSchema({
     owner: v.id("users"),
     createdAt: v.number(),
   }).index("by_owner", ["owner"]),
-  // Who has joined which workspace (by invitation or grant), so grant-only
-  // access shows up in `workspaces.mine`.
-  joined: defineTable({
-    person: v.id("users"),
-    workspaceId: v.id("workspaces"),
-  })
-    .index("by_person", ["person"])
-    .index("by_workspace", ["workspaceId"]),
   cards: defineTable({
     workspaceId: v.id("workspaces"),
     label: v.number(),

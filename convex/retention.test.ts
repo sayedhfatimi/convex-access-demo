@@ -114,12 +114,8 @@ describe("retention", () => {
     expect(await writes(a.id)).toBeGreaterThan(full);
     const rows = await t.run(async (ctx) => ({
       cards: await ctx.db.query("cards").collect(),
-      joined: await ctx.db.query("joined").collect(),
     }));
     expect(rows.cards).toHaveLength(0);
-    // a's own rows and the deleted workspace's rows are gone, and so are
-    // c's (nobody joined c's workspace but a)
-    expect(rows.joined).toHaveLength(0);
     // b lost the membership and the grant with the workspace
     const mine = await b.as.query(api.workspaces.mine, {});
     expect(mine).toHaveLength(0);

@@ -64,13 +64,12 @@ describe("workspaces", () => {
     expect(await t.query(api.workspaces.mine, {})).toEqual([]);
   });
 
-  test("mine adds grant-only access through the joined table", async () => {
+  test("mine adds grant-only access through myGrants", async () => {
     const t = setup();
     const a = await signUp(t);
     const b = await signUp(t);
     const id = await a.as.mutation(api.workspaces.create, {});
     await t.run(async (ctx) => {
-      await ctx.db.insert("joined", { person: b.id, workspaceId: id });
       await access
         .asSystem("test", "open a grant")
         .openGrant(ctx, workspace(id), {
@@ -85,14 +84,22 @@ describe("workspaces", () => {
     expect(mine[0]).toMatchObject({ workspaceId: id, via: "grant" });
   });
 
-  test("mine skips a joined workspace the person can no longer reach", async () => {
+  test("mine drops a grant-only workspace once the grant closes", async () => {
     const t = setup();
     const a = await signUp(t);
     const b = await signUp(t);
     const id = await a.as.mutation(api.workspaces.create, {});
-    await t.run((ctx) =>
-      ctx.db.insert("joined", { person: b.id, workspaceId: id }),
+    const system = access.asSystem("test", "open and close a grant");
+    const grantId = await t.run((ctx) =>
+      system.openGrant(ctx, workspace(id), {
+        subject: b.id,
+        role: "admin",
+        kind: "temporary",
+        durationMs: 60_000,
+      }),
     );
+    expect(await b.as.query(api.workspaces.mine, {})).toHaveLength(1);
+    await t.run((ctx) => system.closeGrant(ctx, workspace(id), grantId));
     expect(await b.as.query(api.workspaces.mine, {})).toEqual([]);
   });
 
@@ -112,7 +119,7 @@ describe("workspaces", () => {
     expect(await t.run((ctx) => ctx.db.get("workspaces", id))).not.toBeNull();
   });
 
-  test("remove deletes the cards, the row, the joined rows and the scope", async () => {
+  test("remove deletes the cards, the row and the scope, grants included", async () => {
     const t = setup();
     const a = await signUp(t);
     const b = await signUp(t);
@@ -125,7 +132,14 @@ describe("workspaces", () => {
           label: 1,
           author: a.id,
         });
-        await ctx.db.insert("joined", { person: b.id, workspaceId: w });
+        await access
+          .asSystem("test", "open a grant")
+          .openGrant(ctx, workspace(w), {
+            subject: b.id,
+            role: "admin",
+            kind: "temporary",
+            durationMs: 60_000,
+          });
       }
     });
     vi.useFakeTimers();
@@ -141,26 +155,18 @@ describe("workspaces", () => {
         .query("cards")
         .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
         .collect(),
-      joined: await ctx.db
-        .query("joined")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
-        .collect(),
       otherCards: await ctx.db
         .query("cards")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", other))
-        .collect(),
-      otherJoined: await ctx.db
-        .query("joined")
         .withIndex("by_workspace", (q) => q.eq("workspaceId", other))
         .collect(),
     }));
     expect(left.row).toBeNull();
     expect(left.cards).toEqual([]);
-    expect(left.joined).toEqual([]);
     expect(left.otherCards).toHaveLength(1);
-    expect(left.otherJoined).toHaveLength(1);
     const scopes = await a.as.run((ctx) => access.myScopes(ctx, "workspace"));
     expect(scopes.map((s) => s.scopeId)).toEqual([other]);
+    const grants = await b.as.run((ctx) => access.myGrants(ctx, "workspace"));
+    expect(grants.map((g) => g.scopeId)).toEqual([other]);
   });
 
   test("remove refuses an id that is not a workspace of the caller", async () => {
