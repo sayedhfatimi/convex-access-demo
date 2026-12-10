@@ -5,7 +5,7 @@ import { mutation, query } from "./_generated/server";
 import { access, workspace } from "./access";
 import { MAX_OWNED_WORKSPACES } from "./constants";
 import { CAP_WORKSPACES, refuse } from "./errors";
-import { memberOf, requireOwnAdmin, signedIn, throttle } from "./guard";
+import { handingOut, memberOf, signedIn, throttle } from "./guard";
 import { namesOf } from "./users";
 
 export const vRole = v.union(
@@ -99,9 +99,10 @@ export const assign = mutation({
   handler: async (ctx, { workspaceId, person, role }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
-    await requireOwnAdmin(ctx, workspaceId, userId);
     await memberOf(ctx, workspaceId, person);
-    return await access.assign(ctx, workspace(workspaceId), person, role, META);
+    return await handingOut(ctx, workspaceId, () =>
+      access.assign(ctx, workspace(workspaceId), person, role, META),
+    );
   },
 });
 // #endregion
@@ -136,9 +137,10 @@ export const resume = mutation({
   handler: async (ctx, { workspaceId, person }) => {
     const userId = await signedIn(ctx);
     await throttle(ctx, userId);
-    await requireOwnAdmin(ctx, workspaceId, userId);
     await memberOf(ctx, workspaceId, person);
-    await access.resume(ctx, workspace(workspaceId), person, META);
+    await handingOut(ctx, workspaceId, () =>
+      access.resume(ctx, workspace(workspaceId), person, META),
+    );
     return null;
   },
 });

@@ -9,6 +9,8 @@ export const CAP_MEMBERS = "A demo workspace holds up to 6 people.";
 export const CAP_INVITATIONS =
   "A demo workspace can have up to 5 open invitations.";
 export const CAP_GRANTS = "A demo workspace can have up to 3 open grants.";
+export const HAND_OUT =
+  "Only a workspace admin can hand out access; a temporary grant can't.";
 export const CAP_CARDS = "A demo workspace holds up to 30 cards.";
 
 /** Refuse with a message production shows (it redacts plain `Error`s). */

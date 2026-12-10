@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { access, workspace } from "./access";
 import { MAX_OPEN_GRANTS } from "./constants";
+import { HAND_OUT } from "./errors";
 import { setup, signUp } from "./test.setup";
 
 async function fixture(role: "viewer" | "editor" | "admin" = "viewer") {
@@ -154,9 +155,17 @@ describe("grants", () => {
       durationMs: 300_000,
       reasonIndex: 0,
     });
-    const refused = { data: { code: "FORBIDDEN" } };
+    // `delegate: false`: the component refuses, the demo says why.
+    const refused = { data: { code: "FORBIDDEN", message: HAND_OUT } };
     await expect(
       b.as.mutation(api.invitations.create, { workspaceId: ws, role: "admin" }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      b.as.mutation(api.invitations.create, {
+        workspaceId: ws,
+        role: "viewer",
+        temporary: 60_000,
+      }),
     ).rejects.toMatchObject(refused);
     await expect(
       b.as.mutation(api.members.assign, {
@@ -173,8 +182,23 @@ describe("grants", () => {
         reasonIndex: 0,
       }),
     ).rejects.toMatchObject(refused);
+    // Nothing was handed out.
+    const invitations = await a.as.query(api.invitations.list, {
+      workspaceId: ws,
+    });
+    expect(invitations.filter((i) => i.state === "pending")).toEqual([]);
+    expect(await a.as.query(api.grants.list, { workspaceId: ws })).toHaveLength(
+      1,
+    );
+    expect(
+      await c.as.query(api.members.permissions, { workspaceId: ws }),
+    ).toMatchObject({ role: "viewer", via: "membership" });
     // Admin work that hands out nothing still works under the grant.
     await b.as.mutation(api.cards.remove, { cardId: card });
+    await b.as.mutation(api.members.suspend, { workspaceId: ws, person: c.id });
+    expect(
+      await c.as.query(api.members.permissions, { workspaceId: ws }),
+    ).toBeNull();
     expect(await a.as.query(api.cards.list, { workspaceId: ws })).toEqual([]);
   });
 
@@ -195,7 +219,7 @@ describe("grants", () => {
     });
     await expect(
       b.as.mutation(api.members.resume, { workspaceId: ws, person: c.id }),
-    ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    ).rejects.toMatchObject({ data: { code: "FORBIDDEN", message: HAND_OUT } });
     await a.as.mutation(api.members.resume, { workspaceId: ws, person: c.id });
     expect(
       await c.as.query(api.members.permissions, { workspaceId: ws }),

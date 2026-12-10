@@ -35,7 +35,8 @@ export const REGIONS: Region[] = [
   { file: "convex/members.ts", source: membersSource, region: "permissions" },
   { file: "convex/cards.ts", source: cardsSource, region: "remove" },
   { file: "convex/members.ts", source: membersSource, region: "assign" },
-  { file: "convex/guard.ts", source: guardSource, region: "own-admin" },
+  { file: "convex/access.ts", source: accessSource, region: "grant-kind" },
+  { file: "convex/guard.ts", source: guardSource, region: "hand-out" },
   { file: "convex/grants.ts", source: grantsSource, region: "open" },
   { file: "convex/audit.ts", source: auditSource, region: "audit" },
 ];

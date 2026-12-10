@@ -11,7 +11,7 @@ The page puts two signed-in people, Person A and Person B, side by side (stacked
 - **Scopes and ownership.** A creates a workspace. The server mints its id, and A becomes its owner with the `admin` role.
 - **Invitations.** A invites B with a role, bound to the bearer of the token, expiring in 15 minutes, optionally carrying a time-limited grant instead of a membership. The raw token appears once. B peeks and accepts, and A sees the invitation list and can revoke.
 - **Roles and permissions, live.** Each pane shows `access.permissions` for the workspace, and a shared board of cards gives them something to act on. Buttons are never disabled for lack of permission: a refused click shows the server's own `FORBIDDEN`, so enforcement is visibly on the server. A can change B's role, suspend, resume or remove B, and transfer ownership. B can leave. B's pane changes the moment A acts.
-- **Time-limited grants.** A opens an `admin` grant for B for 1, 2 or 5 minutes. Both panes count down to its exact expiry, the component's scheduled job closes it at that instant, B's permissions drop on their own, and the audit trail records `grant.expired` by `system:expiry`.
+- **Time-limited grants.** A opens an `admin` grant for B for 1, 2 or 5 minutes. Both panes count down to its exact expiry, the component's scheduled job closes it at that instant, B's permissions drop on their own, and the audit trail records `grant.expired` by `system:expiry`. A workspace B reaches by a grant alone appears in B's list through `access.myGrants`. The `temporary` grant kind is declared `delegate: false`, so B can't use the grant to invite, assign, resume or open grants: it can't turn into lasting access for a second account. B can still remove access (revoke, suspend, close grants) and moderate cards.
 - **Audit trail.** A live, paginated list for the workspace.
 
 The page also lists what a demo with one sign-in method cannot show (step-up with `freshWithin`, email-bound invitations, staff reach and issuer locking, machine callers, erasure) and why, with links to the docs.
@@ -63,7 +63,7 @@ bun run dev
 
 ## The component
 
-The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.3`). Until 0.1.0 was published it ran on a packed tarball of the component's `main`; that tarball is gone.
+The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.3`, for `myGrants`, `expiresAt` in `permissions` and `delegate: false`). Until 0.1.0 was published it ran on a packed tarball of the component's `main`; that tarball is gone.
 
 ## Deploy
 

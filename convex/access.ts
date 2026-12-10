@@ -7,6 +7,19 @@ const CLOUD = process.env.CONVEX_CLOUD_URL;
 if (!CLOUD) throw new Error("CONVEX_CLOUD_URL is not set");
 export const ISSUER = `${CLOUD}/components/auth`;
 
+// #region grant-kind
+// A temporary admin can't hand out access (invite, assign, resume or open
+// grants), so the grant can't become lasting access for a second account of
+// their own. Removing access (revoke, suspend, closing grants) still works.
+const grants = {
+  temporary: {
+    visibility: "visible",
+    maxDurationMs: 15 * 60_000,
+    delegate: false,
+  },
+} as const;
+// #endregion
+
 // #region policy
 export const policy = definePolicy({
   scopes: {
@@ -37,9 +50,7 @@ export const policy = definePolicy({
       },
     },
   },
-  grants: {
-    temporary: { visibility: "visible", maxDurationMs: 15 * 60_000 },
-  },
+  grants,
 });
 
 export const access = defineAccess(components.access, {
