@@ -53,13 +53,6 @@ export const open = mutation({
       durationMs,
       ...META,
     });
-    const mine = await ctx.db
-      .query("joined")
-      .withIndex("by_person", (q) => q.eq("person", person))
-      .take(100);
-    if (!mine.some((j) => j.workspaceId === workspaceId)) {
-      await ctx.db.insert("joined", { person, workspaceId });
-    }
     return grantId;
   },
 });

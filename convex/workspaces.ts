@@ -15,7 +15,6 @@ import { rateLimiter } from "./limits";
 import { ANIMALS } from "./names";
 
 const MAX_LISTED = 20;
-const BATCH = 256;
 
 // #region create
 export const create = mutation({
@@ -59,21 +58,19 @@ export const mine = query({
     }),
   ),
   handler: async (ctx) => {
-    const caller = await access.caller(ctx);
-    const userId = caller && ctx.db.normalizeId("users", caller.subject);
-    if (!userId) return [];
+    if (!(await access.caller(ctx))) return [];
     const ids = new Set<Id<"workspaces">>();
     // #region my-scopes
+    // Memberships, then grants: a grant alone also puts a workspace here.
     for (const s of await access.myScopes(ctx, "workspace")) {
       const id = ctx.db.normalizeId("workspaces", s.scopeId);
       if (id) ids.add(id);
     }
+    for (const g of await access.myGrants(ctx, "workspace")) {
+      const id = ctx.db.normalizeId("workspaces", g.scopeId);
+      if (id) ids.add(id);
+    }
     // #endregion
-    const joined = await ctx.db
-      .query("joined")
-      .withIndex("by_person", (q) => q.eq("person", userId))
-      .take(MAX_LISTED * 2);
-    for (const j of joined) ids.add(j.workspaceId);
 
     const out = [];
     for (const id of ids) {
@@ -94,22 +91,17 @@ export const mine = query({
   },
 });
 
-/** Delete one batch of the workspace's scope and its `joined` rows. */
+/** Delete one batch of the workspace's scope. */
 async function deleteBatch(
   ctx: MutationCtx,
   id: Id<"workspaces">,
   signedInCall: boolean,
 ): Promise<void> {
-  const joined = await ctx.db
-    .query("joined")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", id))
-    .take(BATCH);
-  for (const j of joined) await ctx.db.delete("joined", j._id);
   const system = access.asSystem("demo", "owner deleted the workspace", {
     allowSignedIn: signedInCall,
   });
   const { more } = await system.deleteScope(ctx, workspace(id));
-  if (more || joined.length === BATCH) {
+  if (more) {
     await ctx.scheduler.runAfter(0, internal.workspaces.finishDelete, {
       workspaceId: id,
     });

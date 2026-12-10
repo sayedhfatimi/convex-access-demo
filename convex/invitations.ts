@@ -158,13 +158,6 @@ export const accept = mutation({
     const result = await access.acceptInvitation(ctx, token, META);
     const workspaceId = ctx.db.normalizeId("workspaces", result.scopeId);
     if (!workspaceId) refuse("NOT_FOUND", "That workspace no longer exists.");
-    const mine = await ctx.db
-      .query("joined")
-      .withIndex("by_person", (q) => q.eq("person", userId))
-      .take(100);
-    if (!mine.some((j) => j.workspaceId === workspaceId)) {
-      await ctx.db.insert("joined", { person: userId, workspaceId });
-    }
     return { workspaceId, outcome: result.outcome };
   },
 });

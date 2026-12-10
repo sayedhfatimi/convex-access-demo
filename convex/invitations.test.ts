@@ -38,13 +38,8 @@ describe("invitations", () => {
     expect(
       await b.as.query(api.members.permissions, { workspaceId: ws }),
     ).toMatchObject({ role: "editor", via: "membership" });
-    const joined = await t.run((ctx) =>
-      ctx.db
-        .query("joined")
-        .withIndex("by_person", (q) => q.eq("person", b.id))
-        .collect(),
-    );
-    expect(joined.map((j) => j.workspaceId)).toEqual([ws]);
+    const mine = await b.as.query(api.workspaces.mine, {});
+    expect(mine.map((w) => w.workspaceId)).toEqual([ws]);
     expect((await b.as.query(api.invitations.peek, { token }))?.state).toBe(
       "accepted",
     );
@@ -61,7 +56,7 @@ describe("invitations", () => {
     const tables = await t.run(async (ctx) =>
       JSON.stringify([
         await ctx.db.query("workspaces").collect(),
-        await ctx.db.query("joined").collect(),
+        await ctx.db.query("cards").collect(),
       ]),
     );
     expect(tables).not.toContain(token);
@@ -75,7 +70,7 @@ describe("invitations", () => {
   });
 
   test("the inviter can't accept their own invitation", async () => {
-    const { t, a, ws } = await fixture();
+    const { a, ws } = await fixture();
     const { token } = await a.as.mutation(api.invitations.create, {
       workspaceId: ws,
       role: "viewer",
@@ -83,7 +78,14 @@ describe("invitations", () => {
     await expect(
       a.as.mutation(api.invitations.accept, { token }),
     ).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-    expect(await t.run((ctx) => ctx.db.query("joined").collect())).toEqual([]);
+    expect(
+      (
+        await a.as.query(api.members.list, {
+          workspaceId: ws,
+          paginationOpts: page,
+        })
+      ).page,
+    ).toHaveLength(1);
   });
 
   test("a revoked invitation can't be accepted", async () => {
@@ -160,19 +162,9 @@ describe("invitations", () => {
       paginationOpts: page,
     });
     expect(members.page.map((m) => m.person)).toEqual([a.id]);
-    // But the joined row makes the workspace appear in B's list.
+    // But `myGrants` puts the workspace in B's list.
     const mine = await b.as.query(api.workspaces.mine, {});
     expect(mine).toMatchObject([{ workspaceId: ws, via: "grant" }]);
-    expect(
-      (
-        await t.run((ctx) =>
-          ctx.db
-            .query("joined")
-            .withIndex("by_person", (q) => q.eq("person", b.id))
-            .collect(),
-        )
-      ).length,
-    ).toBe(1);
   });
 
   test("the seventh member is refused", async () => {
@@ -232,14 +224,7 @@ describe("invitations", () => {
     expect(
       await fourth.as.query(api.members.permissions, { workspaceId: ws }),
     ).toBeNull();
-    expect(
-      await t.run((ctx) =>
-        ctx.db
-          .query("joined")
-          .withIndex("by_person", (q) => q.eq("person", fourth.id))
-          .collect(),
-      ),
-    ).toEqual([]);
+    expect(await fourth.as.query(api.workspaces.mine, {})).toEqual([]);
     expect((await a.as.query(api.invitations.peek, { token }))?.state).toBe(
       "pending",
     );
