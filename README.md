@@ -67,7 +67,12 @@ The demo installs `@sayedhfatimi/convex-access` from npm (`^0.1.3`, for `myGrant
 
 ## Deploy
 
-The site is a static Vite build on Vercel, and Convex deploys with it. `vercel.json` sets the build command to `bunx convex deploy --cmd 'bun run build' --cmd-url-env-var-name VITE_CONVEX_URL`, so each build ships the backend first and then builds the page against it. In the Vercel project set `CONVEX_DEPLOY_KEY` (Production) to a production deploy key from the Convex dashboard.
+The site is a static Vite build served by a Cloudflare Worker (`convex-access-demo`, assets only: `wrangler.jsonc`), and Convex deploys with it. `.github/workflows/deploy.yml` runs `bunx convex deploy --cmd 'bun run build' --cmd-url-env-var-name VITE_CONVEX_URL`, so each deploy ships the backend first and builds the page against it, then `bunx wrangler deploy` uploads `dist/`.
+
+- **Trigger:** a push to `main` deploys only when the repository variable `AUTO_DEPLOY` is `true`; otherwise the run deploys nothing and says so in a warning. Running the workflow by hand from `main` always deploys.
+- **Secrets:** `CONVEX_DEPLOY_KEY` (a production deploy key from the Convex dashboard) and `CLOUDFLARE_API_TOKEN` are secrets of the GitHub environment `cloudflare-production`, which admits only `main`. `CLOUDFLARE_ACCOUNT_ID` is a repository variable.
+- **Headers:** the response headers (`Referrer-Policy`, `X-Content-Type-Options` and the Content Security Policy) are in `public/_headers`, which the build copies into `dist/`; `src/headers.test.ts` checks them.
+- **Preview:** `.github/workflows/preview.yml` (run by hand from `main`) builds against the production Convex URL (the repository variable `CONVEX_URL`) and uploads a version to `https://preview-convex-access-demo.sayedhfatimi.workers.dev/` without touching the live demo. It talks to production Convex, so sign-ups there are real.
 
 ## Licence
 
